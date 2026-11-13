@@ -11,10 +11,10 @@ foundation model about 80x its size, when both are trained on the same synthetic
 (0.785 vs 0.774 mean AP; 95% CI of the difference [-0.009, +0.027]). The tie holds across
 3 training seeds, and also when both models train on real human-labelled music instead.
 
-Later I want to turn this into **Instrumake**: software that turns that breakdown into a
+Later I want to turn this into **Instrumake**: software that turns the aforementioned breakdown into a
 starting point in a DAW (matching instruments, key, tempo), so you can build on any song at
-any point and improvise on it. That comes from my own background in music production and
-composition.
+any point and improvise on it. That comes from my own background of years of music production and
+composition and well over a decade of performance/playing piano, violin, and guitar. 
 
 ## How it works
 
