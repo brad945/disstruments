@@ -546,3 +546,102 @@ seeds (sd in parentheses); paired per-seed differences vs F0 in brackets:
   same footing as F0; WiSE and refit post hoc on each seed.
 - **G4** is read from best epoch and train loss at best (train mAP is not logged).
 - Script: `~/datasets/disstruments-synth/run_anchor_p3.sh`; outputs `preds/anchor/p3/`.
+
+### Phase 3 (2026-11-06 15:47 -> 11-07 00:07, then 12-04 18:24 -> 12-05 09:50; `preds/anchor/p3/`, `logs/anchor_p3.log`)
+
+**Run history (results unaffected; time only).** The job was killed twice by Claude Code's
+low-memory guard, which stops background shells the session started when system memory runs
+low: 11-07 00:07 at epoch 4/40 of `W1 2x 4e-3` (Messages/Chrome were the memory users), and
+12-04 15:35 at epoch 26/40 of the same arm (the 2x training job itself is the main memory user
+on 16 GB). The trainer writes its checkpoint only at run end, so a killed arm leaves nothing and
+restarts from epoch 0 with the same seed and data order; the launcher skips arms whose outputs
+exist. The third launch ran in a separate Terminal window (not owned by the session) and
+finished without interruption. Arms completed before each kill were kept unchanged; the 2x LR
+was picked only after all three grid arms were complete. ~4 h of compute lost in total.
+
+**G3.** One 2x epoch took 228 s (projected 2.5 h per 40-epoch run, under the 6 h cap): width
+2x = 64-128-256-512, 4,774,296 parameters, kept (`g3.txt`). Measured epochs ran 196-234 s.
+
+**W0 (1x scratch LR grid, seed 0).** 1e-3 won trained-9 by 0.003 over 2e-3 (0.727 vs 0.724),
+inside the 0.005 pre-declared margin, so the triangle's c1 seeds stay the 1x reference.
+
+**W1 (2x scratch LR grid, seed 0; then seeds 1-2 at the winner).** Grid: 1e-3 0.732 / 0.468 /
+0.251 / 0.942; 2e-3 0.730 / 0.471 / 0.259 / 0.940; 4e-3 0.725 / 0.472 / 0.265 / 0.940
+(trained-9 / all-20 / untrained-11 / leaf AP). All three within 0.007 trained-9, so the tie
+rule picked the smallest LR, 1e-3 = c1(2x). G4: best epochs 35-37 of 40 at 2x vs 37-39 at 1x,
+train loss at best 0.072 vs 0.085-0.104; no overfitting flag.
+
+| c1 per seed | trained-9 1x -> 2x | leaf AP 1x -> 2x |
+|---|---|---|
+| s0 | 0.724 -> 0.732 (+0.008) | 0.930 -> 0.942 (+0.012) |
+| s1 | 0.725 -> 0.724 (-0.001) | 0.933 -> 0.942 (+0.010) |
+| s2 | 0.713 -> 0.717 (+0.004) | 0.934 -> 0.941 (+0.007) |
+
+On validation, 4x the parameters buy ~+0.01 leaf AP in every seed and nothing consistent on
+real coarse classes (H-c1 on val: not same-sign; the counted test is MoisesDB in the final
+scoring).
+
+**W2 (2x at 1,268 clips).** Fine-tune LR grid from c1(2x), seed 0, Phase-1 rule (highest
+all-20 subject to leaf AP >= the 2e-4 run's 0.438):
+
+| arm (2x, 1,268 clips) | trained-9 | all-20 | untrained-11 | leaf AP | best ep | min |
+|---|---|---|---|---|---|---|
+| c3 2e-4 s0 | 0.768 | 0.587 | 0.438 | 0.438 | 18 | 22 |
+| **c3 6e-4 s0** (selected) | 0.815 | 0.651 | 0.517 | 0.468 | 15 | 18 |
+| c3 1.8e-3 s0 | 0.820 | 0.688 | 0.581 | 0.382 (fails floor) | 15 | 20 |
+| c3 6e-4 s1 | 0.822 | 0.676 | 0.556 | 0.505 | 19 | 22 |
+| c3 6e-4 s2 | 0.846 | 0.688 | 0.559 | 0.513 | 19 | 25 |
+| c2 1e-3 s0 (real only) | 0.794 | 0.658 | 0.546 | 0.246 | 37 | 43 |
+| c2 2e-3 s0 | 0.760 | 0.628 | 0.521 | 0.234 | 39 | 36 |
+| c2 4e-3 s0 | 0.765 | 0.628 | 0.515 | 0.232 | 37 | 33 |
+
+The 2x fine-tune LR is LR\* = 6e-4, the same as at 1x (validated independently, not assumed).
+1x references at 1,268 (Phase 1, seed 0): c3 6e-4 0.752 / 0.598 / 0.472 / 0.348; c2 1e-3
+0.806 / 0.668 / 0.555 / 0.259. Reading: at 1x the real-only model beat the pretrained one on
+trained-9 at 1,268 clips (0.806 vs 0.752); at 2x the order flips (c2 0.794 vs c3 0.815 / 0.822
+/ 0.846 across seeds) and all-20 is level (0.658 vs 0.651-0.688). Width is where synthetic
+pretraining starts to pay in-domain at low data. Caveats: c2(2x) is one seed, its best LR sits
+at the low edge of the grid, and H-c3 is formally closed by G1 (LR-explained), so this is a
+reported observation, not a counted result.
+
+**W3 (2x, full 12,678 clips, LR\* 6e-4, plain F0 recipe, 3 seeds; ~1 h 36 per seed).**
+Paired per-seed differences vs the 1x F0 of Phase 2 in brackets; LP-FT (1x) means for scale:
+
+| arm | trained-9 | all-20 | untrained-11 | leaf AP | refit leaf | WiSE alpha 0.8 all-20 / leaf |
+|---|---|---|---|---|---|---|
+| F0 1x (Phase 2, 3 seeds) | 0.886 | 0.782 | 0.697 | 0.415 | 0.784 | 0.770 / 0.584 |
+| F5 LP-FT 1x (Phase 2, 3 seeds) | 0.883 | 0.801 | 0.735 | 0.559 | 0.852 | 0.791 / 0.709 |
+| **W3 F0 2x s0** | 0.897 [+0.003] | 0.805 [+0.016] | 0.730 [+0.027] | 0.457 [+0.060] | 0.823 | 0.799 / 0.601 |
+| **W3 F0 2x s1** | 0.891 [+0.007] | 0.810 [+0.031] | 0.743 [+0.050] | 0.467 [+0.082] | 0.812 | 0.803 / 0.630 |
+| **W3 F0 2x s2** | 0.890 [+0.009] | 0.807 [+0.028] | 0.740 [+0.044] | 0.506 [+0.042] | 0.835 | 0.795 / 0.678 |
+| W3 mean (sd) | 0.893 (0.004) | 0.807 (0.002) | 0.738 (0.007) | 0.476 (0.026) | 0.823 | 0.799 / 0.636 |
+
+- **Width beats the 1x plain fine-tune in every seed on every validation axis**, including
+  trained-9 (+0.003 to +0.009), which LP-FT did not move. The gains are of the same size as
+  LP-FT's on all-20 (0.807 vs 0.801) and untrained-11 (0.738 vs 0.735), but smaller on leaf
+  retention (0.476 vs 0.559; refit 0.823 vs 0.852).
+- **H-c2 on validation (forgetting, difference-in-differences).** Leaf AP lost from c1 to the
+  full-data c3: 1x 0.533 / 0.548 / 0.470; 2x 0.485 / 0.476 / 0.435. The wider model forgets
+  less in every seed (-0.048 / -0.072 / -0.035). Same sign in all three seeds, but the
+  pre-declared underpowering stands and the counted statistic is MoisesDB in the final scoring.
+- **WiSE curves at 2x** are smooth and monotone as at 1x; at every alpha the 2x curve lies above
+  the 1x F0 curve on all-20 and leaf AP (alpha 0.8: 0.799 / 0.636 vs 0.770 / 0.584). The
+  leaf-head refit recovers 0.81-0.84 from the 2x trunk (vs 0.78 for 1x F0, 0.85 for 1x LP-FT).
+- **Seed spread.** W3's leaf AP sd is 0.026 (0.457-0.506), between F0's 0.043 and the anchored
+  arms' < 0.01: width makes the plain fine-tune's forgetting somewhat more predictable but is
+  not an anchor.
+
+**Reading against the pre-registered table.** "H-c1 counts, H-c2 null" was the literature prior
+(width buys performance, not retention). On validation, width bought a little of both, and the
+two levers, width and LP-FT, work through different channels (capacity vs. protecting the trunk
+in the first epoch). Nothing in Phase 3 contradicts carrying LP-FT forward; it makes the
+combined arm (`W3b`, LP-FT at 2x on full data) the natural product candidate, with the
+licence-clean re-run requirement unchanged.
+
+**Compute.** 1x scratch 46 min (W0 4e-3; the 1e-3 run's 2 h 10 included the first-time
+embedding cache); 2x scratch 2 h 11-16 per run on an idle Mac (2 h 39-40 in November with other
+apps open); 2x fine-tune at 1,268 clips 18-25 min; 2x real-only at 1,268 33-43 min; 2x full-data
+fine-tune 1 h 36; WiSE + refit 6 min per seed. Phase 3 total ~26 h of compute, as estimated.
+
+**Open decisions (one at a time):** `W3b` LP-FT at 2x x 3 seeds (~5 h) -> recommended; then
+`P2x` and `F3c` from the Phase-2 list; then the final one-time scoring.
