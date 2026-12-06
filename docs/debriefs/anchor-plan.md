@@ -682,3 +682,167 @@ followed by the one-time test scoring:
   trained-9 and leaf, same pairs. Golden-2 (unlabelled) is not touched.
 - Run method: the chain runs in a separate Terminal window (not a Claude Code background shell),
   after the Phase-3 kills; see the Phase 3 run history.
+
+### Phase 4 (2026-12-05 18:20 -> 12-06 01:23, validation only; `preds/anchor/p4/`, `logs/anchor_p4.log`)
+
+Run history: one launch, no kills, no failures. W3b 1 h 42 / 1 h 39 / 1 h 57 per seed (the last
+includes the three post-hoc passes), P2x 34 + 33 min, F3c 38 min, final scoring 1 min (the
+trainer had already written every test prediction), four bootstrap tables 2 h 47. Validation
+numbers (OpenMIC-val trained-9 / all-20 / untrained-11, synthetic-val leaf AP):
+
+| arm | params | trained-9 | all-20 | untrained-11 | leaf AP | refit leaf | best ep |
+|---|---|---|---|---|---|---|---|
+| W3b `LP-FT` 2x s0 | 4,774,296 | 0.899 | 0.810 | 0.738 | 0.457 | 0.842 | 11 |
+| W3b s1 | | 0.893 | 0.823 | 0.766 | 0.457 | 0.845 | 16 |
+| W3b s2 | | 0.898 | 0.815 | 0.747 | 0.442 | 0.845 | 14 |
+| **W3b mean** | | **0.897** | **0.816** | **0.750** | 0.452 | **0.844** | |
+| W3 plain 2x mean (Phase 3) | | 0.893 | 0.807 | 0.738 | 0.476 | 0.823 | |
+| F5 `LP-FT` 1x mean (Phase 2) | | 0.883 | 0.801 | 0.735 | 0.559 | 0.852 | |
+| P2x `LP-FT+LWF0.3` s0 | 1,216,760 | 0.872 | 0.786 | 0.715 | 0.757 | | 17 |
+| P2x `+BNFREEZE` s0 | 1,216,760 | 0.881 | 0.784 | 0.705 | 0.756 | | 17 |
+| F3c `LEAF-REPLAY` r 0.1 s0 | 1,216,760 | 0.849 | 0.755 | 0.679 | 0.920 | 0.925 | 15 |
+| F3 `REPLAY` r 0.1 s0 (Phase 2) | | 0.838 | 0.740 | 0.661 | 0.919 | | 15 |
+
+- **W3b.** Per-seed W3b - W3 (same seed): trained-9 +0.007 / +0.003 / +0.007, all-20 +0.004
+  / +0.013 / +0.010, untrained-11 +0.005 / +0.015 / +0.017, leaf -0.022 / -0.034 / -0.015. So
+  at 2x the head-first warm-up still adds on the real classes in every seed, but it no longer
+  buys leaf retention: the raw leaf AP is *below* the plain 2x fine-tune in every seed (the
+  refit head recovers more, 0.844 vs 0.823). The validation reading was "both levers add on
+  the new classes; retention has to come from somewhere else"; the test sets below sharpen it.
+- **P2x selection (script-applied, `p2x_selection.txt`).** G2 needs leaf >= 0.397 and
+  trained-9 >= 0.875; the family rule needs trained-9 >= 0.885 (F0 seed 0 = 0.895). Without
+  BN freeze: 0.872, fails G2. With BN freeze: 0.881, passes G2, misses the family rule by
+  0.004. **Neither promoted; the family stops at seed 0**, as pre-registered. Both arms keep
+  leaf AP at 0.76, the same as F2 lambda 0.3 alone (0.758), so on validation LP-FT added
+  nothing to distillation's retention and cost 0.005-0.015 trained-9 against F0's seed 0.
+- **F3c.** Masking the coarse nodes out of the replay rows moves trained-9 from 0.838 to 0.849
+  and all-20 from 0.740 to 0.755 at identical leaf retention (0.920 vs 0.919). The direction
+  matches the Phase-2 reading (synthetic coarse labels in the replay rows were part of the
+  cost) but it closes only a fifth of the gap to F0 (0.895), so most of replay's coarse cost
+  is something else: most plausibly the 10% of each batch that is synthetic audio pulling the
+  BN statistics and the trunk back toward the render domain.
+
+### Final scoring (2026-12-06 01:23; first and only read of OpenMIC test, pooled MoisesDB, golden-1)
+
+Everything below is from `preds/anchor/p4/tables/*.{json,md}` (triangle tables, 1,000-resample
+paired artist bootstrap, 95% CIs). OpenMIC test = 5,085 clips; MoisesDB = 720 ten-second
+windows from 240 songs, 43 artist groups; golden-1 = 521 windows from 25 songs. An effect
+**counts** only if every seed's paired CI excludes 0 with the same sign; single-seed arms (F2,
+F3, F3c, both P2x) can at most be "one seed, CI excludes 0".
+
+**Per-arm means (3 seeds unless marked s0):**
+
+| arm | OpenMIC trained-9 | OpenMIC untrained-11 | MoisesDB trained-9 (6) | MoisesDB leaf (7) |
+|---|---|---|---|---|
+| c1 1x (synthetic only) | 0.778 | 0.328 | 0.656 | **0.461** |
+| c1 2x | 0.787 | 0.321 | 0.663 | **0.471** |
+| c3 1x, 2e-4 (triangle fine-tune) | 0.898 | 0.658 | 0.654 | 0.345 |
+| F0 `BASE*` 6e-4 | 0.906 | 0.733 | 0.662 | 0.338 |
+| F0b `+BNFREEZE` | 0.904 | 0.731 | 0.667 | 0.335 |
+| F5 `LP-FT` | 0.906 | 0.760 | 0.665 | 0.347 |
+| W3 plain 2x | 0.905 | 0.770 | 0.674 | 0.370 |
+| W3b `LP-FT` 2x | **0.909** | **0.773** | 0.671 | 0.321 |
+| F2 `LWF` 0.3 (s0) | 0.905 | 0.736 | 0.681 | **0.461** |
+| P2x `LP-FT+LWF0.3` (s0) | **0.910** | 0.748 | 0.682 | **0.462** |
+| P2x `+BNFREEZE` (s0) | 0.906 | 0.743 | **0.684** | **0.473** |
+| F3 `REPLAY` 0.1 (s0) | 0.879 | 0.699 | 0.651 | 0.398 |
+| F3c `LEAF-REPLAY` 0.1 (s0) | 0.885 | 0.699 | 0.641 | 0.416 |
+
+**Pre-declared pairs (mean paired delta; "counts" = every seed's CI excludes 0, same sign):**
+
+| pair | OpenMIC trained-9 | OpenMIC untrained-11 | MoisesDB trained-9 | MoisesDB leaf |
+|---|---|---|---|---|
+| F5 - F0 | +0.000 | **+0.027 counts** | +0.003 | +0.010 (s0 +0.050 excl. 0; s1 -0.006; s2 -0.015) |
+| F0b - F0 | -0.001 | -0.002 | +0.004 | -0.003 |
+| W3 - F0 | -0.001 | **+0.037 counts** | +0.012 | +0.032 (s0, s1 excl. 0; s2 [-0.025, +0.033]) |
+| W3b - F0 | +0.003 | **+0.039 counts** | +0.009 | -0.017 |
+| W3b - W3 | +0.004 | +0.003 | -0.002 | **-0.049 counts** |
+| W3b - F5 | +0.002 | +0.013 (2 of 3 excl. 0) | +0.006 | **-0.026 counts** |
+| P2x - F0 (s0) | +0.005 | +0.011 | +0.013 | **+0.146 [+0.107, +0.197]** |
+| P2x - F5 (s0) | +0.004 | -0.012 [-0.021, -0.001] | +0.009 | **+0.096 [+0.057, +0.160]** |
+| P2x+BNFREEZE - F0 (s0) | +0.000 | +0.007 | +0.015 | **+0.156 [+0.118, +0.214]** |
+| F2 - F0 (s0) | -0.001 | -0.000 | +0.013 | **+0.145 [+0.106, +0.194]** |
+| F3 - F0 (s0) | -0.027 [-0.038, -0.016] | -0.037 [-0.050, -0.022] | -0.018 | +0.081 [+0.045, +0.118] |
+| F3c - F0 (s0) | -0.021 [-0.033, -0.011] | -0.037 [-0.049, -0.023] | -0.027 [-0.052, -0.005] | +0.099 [+0.061, +0.145] |
+| c1 2x - c1 1x [H-c1] | +0.009 (2 of 3 excl. 0) | -0.008 | +0.007 | +0.010 |
+| F0 - c1 1x | **+0.128 counts** | **+0.405 counts** | +0.007 | **-0.124 counts** |
+| W3 - c1 2x | **+0.118 counts** | **+0.450 counts** | +0.011 | **-0.101 counts** |
+| F0 - c3 2e-4 | +0.008 (2 of 3 excl. 0) | **+0.076 counts** | +0.008 | -0.007 |
+| F5 - c3 2e-4 | +0.008 | **+0.102 counts** | +0.011 | +0.002 |
+
+**Hypotheses, read against the pre-registration.**
+
+- **H-a1 (retention), the plan's main question.** Only the distillation arms reach it. F2
+  lambda 0.3 (0.461), P2x (0.462) and P2x+BNFREEZE (0.473) sit at or above c1's 0.461 on
+  MoisesDB leaf, inside its paired CI, with OpenMIC-test trained-9 at 0.905-0.910 >= F0 - 0.01.
+  That is retention with no coarse cost, by the plan's own definition, but on **one seed each**,
+  because the validation gate stopped the family at seed 0 (see the caveat below). Replay (F3,
+  F3c) recovers half to two-thirds of the leaf loss and pays for it on every coarse metric,
+  including OpenMIC trained-9 (-0.027 / -0.021, CIs exclude 0). `LP-FT` (F5, 3 seeds) does
+  **not** reach retention: +0.010 vs F0, two of three seeds inside the CI. Width (W3) gives
+  +0.032, not counted. `LP-FT` at 2x (W3b) gives -0.017 and is *worse* than both W3 and F5
+  on real-music leaves in every seed, the only "counts" negative result among the product arms.
+- **H-a2 (no coarse cost on MoisesDB trained-9).** No anchor counts negative except F3c
+  (-0.027). The distillation arms are the top three on MoisesDB trained-9 (0.681-0.684 vs F0
+  0.662), inside the CI.
+- **H-c1 (width, pretraining alone).** c1(2x) - c1(1x) on MoisesDB trained-9 = +0.007, every
+  CI includes 0: **null**. Leaves +0.010, null. Width bought nothing measurable on real music
+  before fine-tuning; the +0.01 synthetic-val leaf gain did not transfer.
+- **H-c2 (width, forgetting).** Difference-in-differences on MoisesDB leaf, per seed:
+  [c1(2x) - W3] - [c1(1x) - F0] = -0.029, -0.045, **+0.007**. Not the same sign in all seeds,
+  so **null ("not detected")**, exactly the outcome pre-declared as underpowered. The
+  validation version had been negative in all three seeds; seed 2 flipped on the test set
+  because F0's seed 2 happened to forget least (0.357 vs 0.317 / 0.339, the same large seed
+  spread Phase 2 saw on validation). The product-relevant absolute: W3 keeps 0.370 of c1(2x)'s
+  0.471, i.e. the plain fine-tune at 2x still loses 0.10 AP of real subtype skill.
+- **The whole plan vs the triangle's fine-tune (F0 / F5 vs c3 at 2e-4).** The recipe fix found
+  in Phase 1 (6e-4 OneCycle) buys the untrained-11 OpenMIC classes (+0.076 / +0.102, counts),
+  a few thousandths of trained-9, and **nothing on MoisesDB** (trained-9 +0.008 / +0.011,
+  leaf -0.007 / +0.002, every CI includes 0). The triangle's finding stands: fine-tuning on
+  OpenMIC coarse labels does not improve real-music coarse detection over synthetic-only
+  training (F0 - c1 on MoisesDB trained-9 = +0.007, CIs [-0.049, +0.063]) while it erases
+  0.12 AP of subtype skill. The entire OpenMIC gain (+0.128 trained-9, +0.405 untrained-11) is
+  in-domain.
+- **Expected-outcomes table.** The row that fired is "F2 reaches retention with no coarse
+  cost: anchoring suffices at 1.22M; width not needed for (a)". Width (H-c1 null, H-c2 null)
+  did not earn its 4x parameters on any real-music metric; its one real gain is the OpenMIC
+  untrained-11 classes, which are in-domain.
+
+**The validation proxy was misleading, and that is the finding I most want on record.**
+Synthetic-val leaf AP, the plan's retention proxy, ranked the arms correctly but with the
+wrong scale. F5 recovered a third of the lost synthetic-val leaf AP (0.415 -> 0.559) and that
+translated to +0.010 on real subtypes; distillation recovered most of it (0.76) and that
+translated to full retention. The refit-head numbers were worse as a guide: W3b refit 0.844,
+F5 0.852, yet W3b is the worst product arm on real leaves. The proxy rewards whatever keeps
+the synthetic decision boundaries, and `LP-FT`'s head-first epochs keep exactly those, while
+the trunk still drifts away from what real subtypes need. Distillation constrains the
+*outputs on real audio* (the teacher's leaf predictions on the OpenMIC clips themselves), so
+what it preserves is real-domain behaviour. In hindsight the right proxy was a held-out
+real-music leaf set, which the plan deliberately did not have (MoisesDB was sealed as the
+counted test). For the next plan: carve a small real validation set for leaves (golden-2
+after labelling, or a MoisesDB artist-disjoint slice withdrawn from the test), and treat
+synthetic-val leaf AP as a kill signal only.
+
+**Caveat on the P2x gate.** The pre-registered family rule compared validation trained-9
+against F0 *seed 0* (0.895), which turned out to be F0's high seed (mean 0.886, sd 0.007).
+P2x+BNFREEZE missed it by 0.004 and was stopped; on the test set it ties F0 on trained-9
+(0.906 vs 0.906). The rule was followed as written, which is the point of writing it down,
+but it was mis-specified: a gate against one seed of a noisy reference is a coin flip at the
+margin. The cost is that the plan's best arms are single-seed. Two ways to close that, both
+Bradley's call and both outside the pre-registration: (a) seeds 1-2 of P2x+BNFREEZE and F2
+(about 2.5 h) scored once more against the same tests, labelled as a confirmation and not
+as a pre-registered result; or (b) fold the confirmation into the licence-clean re-run the
+served model needs anyway (3 seeds of the distillation recipe on the commercial-only
+renders, scored once on MoisesDB and golden). Recommendation: (b), with the acceptance rule
+written first (leaf inside c1-clean's CI in all three seeds, trained-9 >= its F0 - 0.01).
+
+**What this means for the product.** The served model (`v7sg`) is still a synthetic-only
+model with gain augmentation; nothing in this plan beats it on the product metric, because
+the plan's c1 is the pre-augmentation recipe (0.46 subtypes vs `v7sg`'s 0.57 in the README
+table). What the plan establishes is the recipe that lets one model do both jobs: fine-tune on
+real coarse labels with gated distillation (lambda 0.3, BN frozen, LP-FT optional) and keep
+the subtype skill at the synthetic-only level. That makes a single licence-clean model that
+replaces PANNs for presence *and* names subtypes a concrete candidate rather than a hope.
+The order of work is: licence-clean c1 with gain augmentation -> distillation fine-tune on
+OpenMIC -> calibration refit on real held-out clips -> eval-harness run -> serve. MERT,
+Lakh renders and MedleyDB stay out of that pipeline.

@@ -47,10 +47,15 @@ def v1_trained(tax: Taxonomy) -> set[str]:
 def node_list(kind: str, tax: Taxonomy, a: EvalArrays | None = None) -> list[str]:
     trained = v1_trained(tax)
     om = list(class_to_node(tax).values())
+    # With arrays, every list is cut to the nodes this test set can score (>= 3 positive and
+    # >= 3 negative clips): on golden-1 every song has drums, so `drums` has no negatives and
+    # no AP. OpenMIC test and pooled MoisesDB score all of theirs, so their tables are unchanged.
     if kind == "trained9":
-        return [n for n in om if n in trained]
+        nodes = [n for n in om if n in trained]
+        return scoreable(a, tax, nodes) if a is not None else nodes
     if kind == "untrained11":
-        return [n for n in om if n not in trained]
+        nodes = [n for n in om if n not in trained]
+        return scoreable(a, tax, nodes) if a is not None else nodes
     if kind == "trained9-moises":
         if a is None:
             raise ValueError("trained9-moises needs arrays to check which nodes are scoreable")
