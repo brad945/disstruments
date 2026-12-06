@@ -836,6 +836,46 @@ served model needs anyway (3 seeds of the distillation recipe on the commercial-
 renders, scored once on MoisesDB and golden). Recommendation: (b), with the acceptance rule
 written first (leaf inside c1-clean's CI in all three seeds, trained-9 >= its F0 - 0.01).
 
+**Golden-1 (25 songs, 521 pooled 10 s windows, artist = song; `golden_trained9.json`,
+`golden_leaf.json`).** Two things broke here and were fixed before the tables were read: the
+seed-0 c1 checkpoint is a symlink to the M3 model with no sidecar json next to the link (the
+script now resolves the link), and `drums` has no negatives on golden-1 (every song has a kit),
+so the trained-9 table is over the **8 scoreable nodes** (guitar, bass, piano, organ, synth,
+cymbals, trumpet, saxophone; `triangle.node_list` now cuts every list to what the set can
+score, which changes nothing on OpenMIC or MoisesDB). The leaf list is **17 nodes**, broader
+than MoisesDB's 7 (adds fingered / picked / synth / 808 bass, synth pluck, 808 kit, cymbals,
+trumpet, tenor sax). With 25 songs the CIs are 2-3x wider than MoisesDB's.
+
+| arm | golden trained-8 | golden leaf (17) |
+|---|---|---|
+| c1 1x | 0.522 | 0.375 |
+| c1 2x | 0.507 | 0.381 |
+| c3 1x, 2e-4 | 0.539 | 0.310 |
+| F0 | 0.547 | 0.319 |
+| F0b | 0.544 | 0.326 |
+| F5 `LP-FT` | **0.576** | 0.345 |
+| W3 2x | 0.572 | 0.358 |
+| W3b `LP-FT` 2x | 0.562 | 0.350 |
+| F2 `LWF` 0.3 (s0) | 0.559 | **0.440** |
+| P2x (s0) | 0.556 | 0.434 |
+| P2x `+BNFREEZE` (s0) | 0.537 | 0.431 |
+| F3 (s0) | 0.527 | 0.401 |
+| F3c (s0) | 0.531 | 0.405 |
+
+- Coarse: no pair counts and no single-seed CI excludes 0; everything sits in 0.51-0.58.
+  Fine-tuning adds +0.025 over c1 (CIs include 0): the same "no real-music coarse gain" as
+  MoisesDB, now on rock / indie / pop full songs.
+- Leaves: the distillation arms are again the only ones above the synthetic-only model, and
+  here they are *above* it (0.43-0.44 vs 0.375) rather than level: F2 - F0 +0.121 [+0.016,
+  +0.168] and P2x - F0 +0.115 [+0.004, +0.168] exclude 0; P2x+BNFREEZE +0.112 [-0.005, +0.181]
+  just does not. P2x - F5 +0.081 [+0.002, +0.133] excludes 0. F0 - c1 is -0.056 with CIs that
+  include 0 (25 songs), so golden-1 agrees with MoisesDB in direction and size on every pair
+  the plan declared, at lower power. Replay (+0.08) and width (+0.04) are inside their CIs.
+- Reading: on a broader subtype list than MoisesDB's, a distillation-anchored fine-tune on
+  real coarse labels does not just keep the synthetic subtype skill, it adds to it, which is
+  what one would hope real-audio exposure does once the trunk is stopped from forgetting.
+  Single seed, one golden set; a claim to confirm, not a result.
+
 **What this means for the product.** The served model (`v7sg`) is still a synthetic-only
 model with gain augmentation; nothing in this plan beats it on the product metric, because
 the plan's c1 is the pre-augmentation recipe (0.46 subtypes vs `v7sg`'s 0.57 in the README
