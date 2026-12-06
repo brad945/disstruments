@@ -60,7 +60,9 @@ def _pred_dataset(prefix: str) -> str:
     (`moisesdb_all` is the pooled-window cache of MoisesDB)."""
     if prefix.startswith("moisesdb"):
         return "moisesdb"
-    if prefix in ("openmic", "golden") or prefix.startswith("idmt"):
+    if prefix.startswith("golden"):                     # golden / golden_all (pooled 10 s windows)
+        return "golden"
+    if prefix == "openmic" or prefix.startswith("idmt"):
         return prefix
     return "synthetic"
 
@@ -169,7 +171,8 @@ def cmd_probe(a) -> int:
 def cmd_mels(a) -> int:
     from .scratch import build_mel_cache
     opts = ({"check_split_leakage": False} if a.dataset == "openmic" else
-            {"window_start": a.moisesdb_window} if a.dataset == "moisesdb" else {})
+            {"window_start": a.moisesdb_window} if a.dataset == "moisesdb" else
+            {"window_start": a.golden_window} if a.dataset == "golden" and a.golden_window is not None else {})
     idx = load_dataset(a.dataset, a.root, **opts)
     items = _audio_items(idx.split(a.split), a.unit)
     out = a.cache / "mels" / f"{a.prefix or a.dataset}_{a.split}_{a.unit}.npz"
@@ -713,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
     q.set_defaults(fn=cmd_probe)
     mm = sub.add_parser("mels", help="cache log-mel spectrograms for the from-scratch CNN")
     mm.add_argument("--moisesdb-window", type=lambda v: v if v == "all" else float(v), default=20.0, help="moisesdb clip window start (s), or 'all'")
+    mm.add_argument("--golden-window", type=lambda v: v if v == "all" else float(v), default=None,
+                    help="golden: the 10 s clips under clips/ (a start in s, or 'all') instead of whole songs")
     mm.add_argument("--dataset", required=True)
     mm.add_argument("--root", required=True, type=Path)
     mm.add_argument("--split", default="all")

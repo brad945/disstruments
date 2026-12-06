@@ -56,3 +56,32 @@ def test_page_embeds_song_list(tmp_path):
     (tmp_path / "songs.json").write_text(json.dumps([{"file": "A - B.mp3", "artist": "A", "title": "B", "genre": "rock"}]))
     html = build_page(tmp_path).read_text()
     assert "/*__SONGS__*/" not in html and '"file": "A - B.mp3"' in html
+
+
+def test_clips_follow_the_moisesdb_window_protocol(tmp_path):
+    import numpy as np
+    import soundfile as sf
+
+    from disstruments.ml.datasets.golden import cut_clips
+    from disstruments.ml.models.__main__ import _pred_dataset
+
+    (tmp_path / "labels").mkdir(); (tmp_path / "audio").mkdir()
+    sr = 22050
+    sf.write(str(tmp_path / "audio" / "a.wav"), np.zeros(int(sr * 25.5), np.float32), sr)   # 25.5 s -> 2 full windows
+    (tmp_path / "labels" / "a.labels.json").write_text(json.dumps(dict(
+        audio_filename="a.wav", artist="Band", title="Song", listened_fully=True,
+        labels={"guitar.electric.distorted": {"state": "present", "intervals": []}})))
+    paths = cut_clips(tmp_path, 10.0)
+    assert [p.name for p in paths] == ["a_w0.flac", "a_w10.flac"]                  # tail < 10 s dropped
+    y, s = sf.read(str(paths[1])); assert s == sr and len(y) == sr * 10
+    assert cut_clips(tmp_path, 10.0) == paths                                      # idempotent
+    song = load_dataset("golden", tmp_path)
+    assert len(song.records) == 1 and song.config.get("window_start") is None      # default unchanged
+    pooled = load_dataset("golden", tmp_path, window_start="all")
+    assert [r.item_id for r in pooled.records] == ["Band - Song@w0", "Band - Song@w10"]
+    r = pooled.records[1]
+    assert r.positive == song.records[0].positive and r.observed == song.records[0].observed
+    assert r.artist == "band" and r.audio["mix"] == paths[1] and r.extra["window_start"] == 10.0
+    one = load_dataset("golden", tmp_path, window_start=10.0)
+    assert [r.item_id for r in one.records] == ["Band - Song@w10"] and one.config["window_start"] == 10.0
+    assert _pred_dataset("golden_all") == "golden" and _pred_dataset("golden") == "golden"

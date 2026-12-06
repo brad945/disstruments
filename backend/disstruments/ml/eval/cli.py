@@ -76,6 +76,8 @@ def _loader_opts(a: argparse.Namespace) -> dict[str, Any]:
         opts.update(commercial_only=a.commercial_only)
     elif a.dataset == "moisesdb":
         opts.update(window_start=a.window_start)
+    elif a.dataset == "golden" and a.golden_window is not None:
+        opts.update(window_start=a.golden_window)
     return opts
 
 
@@ -101,6 +103,8 @@ def _add_dataset_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--val-fraction", type=float, default=0.0, help="openmic: artist-disjoint val carve-out")
     g.add_argument("--window-start", type=lambda v: v if v == "all" else float(v), default=20.0,
                    help="moisesdb: which fetched clip window (clips/<song>_w<start>.json), or 'all'")
+    g.add_argument("--golden-window", type=lambda v: v if v == "all" else float(v), default=None,
+                   help="golden: score the 10 s clips under clips/ (a start in s, or 'all') instead of whole songs")
     g.add_argument("--slakh-split", default="redux", choices=("redux", "split2", "orig"))
     g.add_argument("--non-strict", action="store_true",
                    help="record unmapped source labels instead of failing (they mask the item)")

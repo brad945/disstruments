@@ -41,7 +41,15 @@ def main(argv: list[str] | None = None) -> int:
     pg.add_argument("--out", type=Path, default=DEFAULT_DIR)
     co = sub.add_parser("collect", help="move *.labels.json from ~/Downloads into labels/")
     co.add_argument("--out", type=Path, default=DEFAULT_DIR)
+    cl = sub.add_parser("clips", help="cut every labelled song into 10 s mono FLAC windows under clips/ (MoisesDB protocol)")
+    cl.add_argument("--root", type=Path, default=DEFAULT_DIR)
+    cl.add_argument("--seconds", type=float, default=10.0)
     a = p.parse_args(argv)
+    if a.cmd == "clips":
+        from ..datasets.golden import cut_clips
+        paths = cut_clips(a.root, a.seconds)
+        print(f"{len(paths)} clips under {a.root / 'clips'}")
+        return 0
     if a.cmd == "collect":
         (a.out / "labels").mkdir(parents=True, exist_ok=True)
         moved = []

@@ -673,7 +673,12 @@ followed by the one-time test scoring:
   c1(2x) x3, W3 x3, W3b x3, the P2x arms (whatever seeds exist), F3c s0. Pre-declared pairs:
   F5:F0, F0b:F0, W3:F0, W3b:F0, W3b:W3, W3b:F5, P2x:F0, P2x:F5, F2:F0, F3:F0, F3c:F0,
   c1(2x):c1(1x) [H-c1], F0:c1(1x) and W3:c1(2x) [H-c2 via difference-in-differences], and
-  F0:c3(2e-4), F5:c3(2e-4) [the whole plan vs the triangle's fine-tune]. Golden-1 is scored
-  separately once its mel cache exists (not in the chain).
+  F0:c3(2e-4), F5:c3(2e-4) [the whole plan vs the triangle's fine-tune].
+- **Golden-1 protocol** (second launcher, `run_anchor_p4_golden.sh`, waits for the chain): the 25
+  labelled songs are cut into 10 s mono windows (`python -m disstruments.ml.golden clips`,
+  hop 10 s, tail dropped) and scored pooled, exactly like MoisesDB (`--golden-window all`).
+  Labels are song-level on every window (only 2 of 278 golden-1 labels carry time intervals),
+  which is label noise shared by every arm; the artist bootstrap resamples whole songs. Tables:
+  trained-9 and leaf, same pairs. Golden-2 (unlabelled) is not touched.
 - Run method: the chain runs in a separate Terminal window (not a Claude Code background shell),
   after the Phase-3 kills; see the Phase 3 run history.
