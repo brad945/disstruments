@@ -60,7 +60,9 @@ def _pred_dataset(prefix: str) -> str:
     (`moisesdb_all` is the pooled-window cache of MoisesDB)."""
     if prefix.startswith("moisesdb"):
         return "moisesdb"
-    if prefix in ("openmic", "golden") or prefix.startswith("idmt"):
+    if prefix.startswith("golden"):                     # golden / golden_all (pooled 10 s windows)
+        return "golden"
+    if prefix == "openmic" or prefix.startswith("idmt"):
         return prefix
     return "synthetic"
 
@@ -169,7 +171,8 @@ def cmd_probe(a) -> int:
 def cmd_mels(a) -> int:
     from .scratch import build_mel_cache
     opts = ({"check_split_leakage": False} if a.dataset == "openmic" else
-            {"window_start": a.moisesdb_window} if a.dataset == "moisesdb" else {})
+            {"window_start": a.moisesdb_window} if a.dataset == "moisesdb" else
+            {"window_start": a.golden_window} if a.dataset == "golden" and a.golden_window is not None else {})
     idx = load_dataset(a.dataset, a.root, **opts)
     items = _audio_items(idx.split(a.split), a.unit)
     out = a.cache / "mels" / f"{a.prefix or a.dataset}_{a.split}_{a.unit}.npz"
@@ -320,7 +323,11 @@ def cmd_scratch(a) -> int:
         if a.train_source != "openmic":
             raise SystemExit("--replay-frac is for --train-source openmic (synthetic clips replayed into real batches)")
         replay = xy_syn("train")                      # full synthetic train set, fresh random clips per batch
-        anchors["replay"] = {"frac": a.replay_frac, "n_source": len(replay[0]), "mel_prefix": a.mel_prefix}
+        anchors["replay"] = {"frac": a.replay_frac, "n_source": len(replay[0]), "mel_prefix": a.mel_prefix,
+                             "leaf_only": bool(a.replay_leaf_only)}
+        if a.replay_leaf_only:                        # anchor F3c: coarse nodes masked on replay rows
+            Xr, Yr, Mr = replay
+            replay = (Xr, Yr, S.leaf_only_mask(Mr, sets["leaf"]))
     if a.distill_from:
         teacher = S.load_model(a.distill_from, len(tax), _device())
         tl = S.predict(teacher, X, _device(), logits=True)   # cached once, full clips, no augmentation
@@ -709,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
     q.set_defaults(fn=cmd_probe)
     mm = sub.add_parser("mels", help="cache log-mel spectrograms for the from-scratch CNN")
     mm.add_argument("--moisesdb-window", type=lambda v: v if v == "all" else float(v), default=20.0, help="moisesdb clip window start (s), or 'all'")
+    mm.add_argument("--golden-window", type=lambda v: v if v == "all" else float(v), default=None,
+                    help="golden: the 10 s clips under clips/ (a start in s, or 'all') instead of whole songs")
     mm.add_argument("--dataset", required=True)
     mm.add_argument("--root", required=True, type=Path)
     mm.add_argument("--split", default="all")
@@ -753,6 +762,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="per-node teacher-probability quantile below which gated entries are dropped (0 = hierarchy gate only)")
     sc.add_argument("--replay-frac", type=float, default=0.0,
                     help="anchor F3: synthetic train clips ADDED per batch, as a fraction of the batch size")
+    sc.add_argument("--replay-leaf-only", action="store_true",
+                    help="anchor F3c: replay rows carry loss on the trained leaves only (coarse nodes masked)")
     sc.add_argument("--lp-epochs", type=int, default=0, help="anchor F5 LP-FT: head-only epochs first")
     sc.add_argument("--lp-lr", type=float, default=1e-3)
     sc.add_argument("--channels", default="",

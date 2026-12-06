@@ -60,6 +60,15 @@ model scores 0.693 on fine-grained nodes, where random guessing scores 0.478.
   is home-field advantage. My CNN also ties MERT when both train on real labels.
   Fine-tuning on coarse real labels ("piano") erases subtype skill ("Rhodes"), so the served
   model stays trained on synthetic data.
+- **Forgetting can be switched off, and the obvious proxy for it lies.** A four-phase
+  pre-registered plan (fine-tune recipe, anchors, width, final one-time scoring) found that
+  gated distillation from the synthetic model (keep the teacher's subtype predictions on the
+  real clips, weight 0.3) returns real-music subtype AP to the synthetic-only level (0.46
+  vs 0.34 after a plain fine-tune, paired CI excludes 0) while matching the plain fine-tune
+  on the real coarse classes. Head-first warm-up (LP-FT) and doubling the width both looked
+  like retention on the synthetic validation set and bought almost nothing on real music;
+  only a real held-out set tells the two apart. Width (4x the parameters) earned nothing on
+  any real-music metric.
 - **Volume doesn't help; diversity does.** 10x more synthetic data left real-music scores
   flat (0.784 -> 0.785) while synthetic validation kept rising. Adding real one-note
   recordings (NSynth, Iowa) nearly doubled AP on unseen nylon/steel guitar.
@@ -75,7 +84,7 @@ model scores 0.693 on fine-grained nodes, where random guessing scores 0.478.
   "golden" sets of full songs (labels frozen before scoring), and adoption rules written
   before each run. One of them rejected my own v8 model.
 
-Details: `docs/debriefs/` (m1-m5, golden, v8, triangle-plan), `ML_ENGINEERING.md`,
+Details: `docs/debriefs/` (m1-m5, golden, v8, triangle-plan, anchor-plan), `ML_ENGINEERING.md`,
 `docs/research/literature-check.md`.
 
 ## Quick start (Mac, Apple Silicon)
