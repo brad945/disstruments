@@ -645,3 +645,35 @@ fine-tune 1 h 36; WiSE + refit 6 min per seed. Phase 3 total ~26 h of compute, a
 
 **Open decisions (one at a time):** `W3b` LP-FT at 2x x 3 seeds (~5 h) -> recommended; then
 `P2x` and `F3c` from the Phase-2 list; then the final one-time scoring.
+
+### Phase 4 amendments (2026-12-05, written before any Phase-4 run)
+
+Bradley approved all three proposed arms on 2026-12-05 ("do whatever u need to do, have things
+lined up one after the other"). They run in one chained launcher
+(`~/datasets/disstruments-synth/run_anchor_p4.sh`, outputs `preds/anchor/p4/`), in this order,
+followed by the one-time test scoring:
+
+- **W3b `LP-FT` at 2x**: the Phase-2 recipe (3 head-only epochs at 1e-3, then OneCycle 6e-4 for
+  20 epochs) from the same-seed c1(2x), full data, 3 seeds. WiSE + refit post hoc per seed. The
+  "both levers" product candidate; its pre-declared comparisons are vs W3 (what LP-FT adds at 2x)
+  and vs F5 (what width adds under LP-FT).
+- **P2x `LP-FT+LWF0.3`** and **`LP-FT+LWF0.3+BNFREEZE`** at 1x, seed 0, from the same-seed c1(1x).
+  Promotion to seeds 1-2 under the Phase-2 rules, re-applied verbatim: G2 (synthetic-val leaf AP
+  >= F0 seed 0's 0.397 and OpenMIC-val trained-9 >= F0 - 0.02) and the F2-family selection rule
+  (trained-9 >= F0 - 0.01); of the arms that pass, the higher leaf AP is promoted. If neither
+  passes, the family stops at seed 0 and is reported.
+- **F3c `LEAF-REPLAY`** at 1x, seed 0: replay r = 0.1 with the coarse nodes masked out of the
+  replay rows' loss (new `--replay-leaf-only` flag, unit-tested; `scratch.leaf_only_mask`).
+  Tests the Phase-2 reading that plain replay's coarse cost came from synthetic coarse labels.
+- **Final scoring** reads, for the first time, the test predictions every arm wrote at train
+  time: OpenMIC test and pooled MoisesDB (`eval run` archives named `anc_om_<arm>_s<seed>` /
+  `anc_mo_<arm>_s<seed>`), then the triangle tables (trained-9, untrained-11 on OpenMIC;
+  trained-9-moises, leaf on MoisesDB) with the 1,000-resample paired artist bootstrap. Arms:
+  c1(1x) x3, the old c3(1x, 2e-4) x3, F0 x3, F0b x3, F5 x3, F2 lambda 0.3 s0, F3 r 0.1 s0,
+  c1(2x) x3, W3 x3, W3b x3, the P2x arms (whatever seeds exist), F3c s0. Pre-declared pairs:
+  F5:F0, F0b:F0, W3:F0, W3b:F0, W3b:W3, W3b:F5, P2x:F0, P2x:F5, F2:F0, F3:F0, F3c:F0,
+  c1(2x):c1(1x) [H-c1], F0:c1(1x) and W3:c1(2x) [H-c2 via difference-in-differences], and
+  F0:c3(2e-4), F5:c3(2e-4) [the whole plan vs the triangle's fine-tune]. Golden-1 is scored
+  separately once its mel cache exists (not in the chain).
+- Run method: the chain runs in a separate Terminal window (not a Claude Code background shell),
+  after the Phase-3 kills; see the Phase 3 run history.

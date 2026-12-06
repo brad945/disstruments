@@ -223,6 +223,16 @@ def _val_map(y, s, m) -> float:
     return float(mac.value) if mac.value is not None else 0.0
 
 
+def leaf_only_mask(M: np.ndarray, leaf_cols: Sequence[int]) -> np.ndarray:
+    """Anchor F3c (leaf-only replay): a copy of the label mask M with every column except
+    `leaf_cols` cleared, so replay rows contribute loss on the leaves only and their coarse
+    labels never pull the shared coarse nodes toward synthetic decision boundaries."""
+    out = np.zeros_like(M)
+    cols = list(leaf_cols)
+    out[:, cols] = M[:, cols]
+    return out
+
+
 class _Batcher:
     """Builds one training batch: random crops of the real rows i (+ `n_replay` fresh random
     synthetic clips with their own labels), SpecAugment/gain, teacher logits and distillation

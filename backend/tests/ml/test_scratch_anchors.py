@@ -152,3 +152,20 @@ def test_lp_ft_trains_only_the_head_first_then_everything():
     assert diag["epochs_run"] == len(hist) == 2
     final = diag["relative_weight_change"]
     assert final["block1"] > 0                           # the main phase then moved the trunk
+
+
+def test_leaf_only_replay_masks_coarse_columns_on_replay_rows_only():
+    X, Y, M = _toy()
+    Xr, Yr, Mr = _toy(n=40, seed=1)
+    Mr[:] = True
+    leaf_cols = [2, 3]                                   # columns 0-1 play the coarse nodes
+    Mr_leaf = S.leaf_only_mask(Mr, leaf_cols)
+    assert Mr_leaf.shape == Mr.shape and Mr_leaf.dtype == Mr.dtype
+    assert not Mr_leaf[:, :2].any() and Mr_leaf[:, 2:].all()   # coarse cleared, leaves kept
+    assert Mr.all()                                      # the input is not modified
+    tt = lambda a: torch.from_numpy(a.astype(np.float32))  # noqa: E731
+    b = S._Batcher(X, tt(Y), tt(M), _cfg(replay_frac=0.25), np.random.default_rng(0),
+                   replay=(Xr, tt(Yr), tt(Mr_leaf)), n_replay=4)
+    _, yb, mb, _, _ = b.make(np.arange(16))
+    assert torch.equal(mb[:16], tt(M)[:16])              # real rows keep their full mask
+    assert not mb[16:, :2].any() and mb[16:, 2:].all()   # replay rows: loss on the leaves only

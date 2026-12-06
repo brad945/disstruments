@@ -320,7 +320,11 @@ def cmd_scratch(a) -> int:
         if a.train_source != "openmic":
             raise SystemExit("--replay-frac is for --train-source openmic (synthetic clips replayed into real batches)")
         replay = xy_syn("train")                      # full synthetic train set, fresh random clips per batch
-        anchors["replay"] = {"frac": a.replay_frac, "n_source": len(replay[0]), "mel_prefix": a.mel_prefix}
+        anchors["replay"] = {"frac": a.replay_frac, "n_source": len(replay[0]), "mel_prefix": a.mel_prefix,
+                             "leaf_only": bool(a.replay_leaf_only)}
+        if a.replay_leaf_only:                        # anchor F3c: coarse nodes masked on replay rows
+            Xr, Yr, Mr = replay
+            replay = (Xr, Yr, S.leaf_only_mask(Mr, sets["leaf"]))
     if a.distill_from:
         teacher = S.load_model(a.distill_from, len(tax), _device())
         tl = S.predict(teacher, X, _device(), logits=True)   # cached once, full clips, no augmentation
@@ -753,6 +757,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="per-node teacher-probability quantile below which gated entries are dropped (0 = hierarchy gate only)")
     sc.add_argument("--replay-frac", type=float, default=0.0,
                     help="anchor F3: synthetic train clips ADDED per batch, as a fraction of the batch size")
+    sc.add_argument("--replay-leaf-only", action="store_true",
+                    help="anchor F3c: replay rows carry loss on the trained leaves only (coarse nodes masked)")
     sc.add_argument("--lp-epochs", type=int, default=0, help="anchor F5 LP-FT: head-only epochs first")
     sc.add_argument("--lp-lr", type=float, default=1e-3)
     sc.add_argument("--channels", default="",
