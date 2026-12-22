@@ -928,3 +928,79 @@ Bradley would be deciding on.
 
 Compute: 2 pretrains (~1.2 h each) + 3 fine-tunes (~35 min) + scoring and tables (~1.5 h) +
 golden (~0.5 h), about 6 h, one job at a time.
+
+### Closing run results (2026-12-22 10:47 -> 14:51, one launch, no failures; `preds/anchor/close/`)
+
+Compute: CL1 seeds 1-2 took 44 and 42 min (not the 1.2 h estimated), the three CL2 fine-tunes 38
+/ 37 / 35 min, test read 1 min, six tables 27 min, export and adoption checks 21 min. Validation
+(for the record only): CL1 synthetic-val leaf 0.879 / 0.874 / 0.876; CL2 OpenMIC-val trained-9
+0.871 / 0.871 / 0.874, synthetic-val leaf after fine-tuning 0.687 / 0.660 / 0.644.
+
+**Gates (script-applied, `gates.txt`): all three pass.** CL2 - CL1 per seed: MoisesDB leaf
+[-0.056, +0.033] / [-0.059, +0.075] / [-0.064, +0.025] (R1, none below 0); OpenMIC trained-9
+[+0.118, +0.152] / [+0.134, +0.168] / [+0.124, +0.158] (R2, all above 0); MoisesDB trained-9
+[-0.022, +0.052] / [-0.033, +0.049] / [-0.039, +0.049] (R3). Serving seed by the rule = seed 2
+(median MoisesDB leaf 0.515). Exported to staging `preds/anchor/close/leaf_export` (sha256
+7d182791ab8d, T = 0.896 fit on 1,461 commercially licensed OpenMIC-train clips, ONNX parity
+2.3e-6). The served model was not touched.
+
+| arm | OpenMIC trained-9 | OpenMIC untrained-11 | MoisesDB trained-9 (6) | MoisesDB leaf (7) | golden trained-8 | golden leaf (17) |
+|---|---|---|---|---|---|---|
+| CL1 clean synthetic-only (3) | 0.754 | 0.336 | 0.680 | 0.545 | 0.503 | 0.344 |
+| CL2 clean + distillation FT (3) | **0.897** | **0.725** | **0.689** | 0.517 | 0.578 | 0.399 |
+| v7sg served (Lakh, 1) | 0.805 | 0.303 | 0.703 | **0.566** | 0.583 | 0.425 |
+
+| pair | OpenMIC trained-9 | OpenMIC untrained-11 | MoisesDB trained-9 | MoisesDB leaf | golden trained-8 | golden leaf |
+|---|---|---|---|---|---|---|
+| CL2 - CL1 | **+0.143 counts** | **+0.389 counts** | +0.009 | -0.027 (all CIs include 0) | +0.076 (1 of 3 excl. 0) | +0.055 (2 of 3 excl. 0) |
+| CL2 - v7sg (s2 vs the one served seed) | **+0.087 [+0.069, +0.104]** | **+0.423** | -0.014 [-0.046, +0.019] | **-0.055 [-0.106, -0.003]** | +0.001 | -0.037 [-0.090, +0.018] |
+| CL1 - v7sg | -0.049 excl. 0 | +0.034 excl. 0 | -0.029 excl. 0 | -0.027 [-0.091, +0.011] | -0.078 excl. 0 | -0.067 excl. 0 |
+
+(The MoisesDB leaf numbers here are the triangle's 7-node list and match the README's
+"subtypes (7)" column: v7sg 0.566 in both. The m5 debrief's 0.471 / 0.490 were `map_leaf` over
+all scoreable leaves, a different list.)
+
+**Reading.**
+- **The Phase-4 finding is confirmed, with a smaller effect on clean data.** Three seeds of the
+  distillation fine-tune keep real-music subtype AP within the paired CI of the synthetic-only
+  model in every seed, while adding +0.14 OpenMIC trained-9 and +0.39 on the eleven classes the
+  synthetic model never saw. On the Lakh model (Phase 4) the point estimate of retention was 0;
+  here it is -0.027 with all CIs including 0. Retention is "not disproven", not "shown".
+- **Against the served model the trade is explicit.** CL2 is licence-clean, detects 20 coarse
+  classes instead of 9 (OpenMIC untrained-11 0.725 vs 0.303: voice, violin, cello, flute,
+  trumpet, ... which the app today gets from PANNs), and costs 0.055 AP on the seven MoisesDB
+  subtypes against `v7sg`, of which about half is the licence cost (CL1 - v7sg -0.027) and half
+  the fine-tune (CL2 - CL1 -0.027). The M5-style `adopt old` check against `v7sg` therefore
+  **fails on MoisesDB** (subset delta -0.055 < tolerance -0.012; bass.synth, keys, woodwinds
+  each below -0.01 with CIs excluding it) and **passes on OpenMIC**. By the standing adoption
+  rule this model would not replace `v7sg` for the job `v7sg` does today.
+- **Within-family top-1, the product-facing view (new, `backend/scripts/within_family_top1.py`;
+  "given the family is present and all its scoreable subtypes are labelled, does the argmax
+  subtype match a labelled one"):**
+
+| set / family (n windows) | v7sg | CL1 | CL2 | always-commonest baseline |
+|---|---|---|---|---|
+| MoisesDB guitar clean vs distorted (327) | **0.83** | 0.79 | 0.69 | 0.55 |
+| MoisesDB keys piano / pad / lead (267) | 0.74 | 0.73 | 0.73 | 0.67 |
+| golden guitar, 3 subtypes (156) | 0.61 | 0.66 | 0.52 | 0.65 |
+| golden bass, 5 subtypes (220) | 0.54 | 0.47 | 0.49 | 0.42 |
+| golden keys, 4 subtypes (201) | 0.39 | 0.42 | 0.46 | 0.69 |
+| golden drums, 2 subtypes (310) | 0.84 | 0.87 | 0.88 | 0.89 |
+
+  The one distinction that works well on real multitracks is clean vs distorted guitar (83% for
+  the served model, against a 55% guess), and the fine-tune costs it 0.14. Everything else sits
+  within a few points of guessing the commonest subtype, and on golden-1 below it for keys and
+  drums. Golden's song-level labels make its windows noisy (a "piano" song has windows without
+  piano), so golden is a pessimistic floor, but MoisesDB keys at 0.74 vs a 0.67 guess is the
+  honest ceiling today. This is the number to quote when deciding what the product promises:
+  subtype naming is a confidence-marked hint ("?" per F15), not an 80-90% feature, and no
+  arm in this plan changes that. The data that would is real recordings labelled at the subtype
+  level.
+
+**Decision brought to Bradley (not taken).** (a) Keep `v7sg` served while Instamake is
+prototyped: it is the best subtype namer we have, PANNs keeps presence, and the research-only
+licence is fine for a personal project. (b) Swap to CL2 now: licence-clean, one model for
+20-class presence plus subtypes, at -0.055 subtype AP and -0.14 on clean/distorted guitar.
+Recommendation: (a) now, CL2 as the model for any commercial build, with the swap re-decided when
+the product's presence stage is designed (if PANNs goes, CL2's untrained-11 column is the
+reason). Either way research on this line stops here, per Bradley's 2026-12-22 decision.
