@@ -42,6 +42,7 @@ acoustic piano, synth pad, synth lead, acoustic kit.
 | 2 | 2026-10-12 | Added real one-note recordings to the training data (NSynth, Iowa) | 0.668 | 0.468 |
 | 3 | 2026-10-12 | First version served in the app (M5) | 0.674 | 0.461 |
 | 4 | 2026-10-13 | **+ ±12 dB gain augmentation. Served now.** | **0.703** | **0.566** |
+| 5 | 2026-12-22 | Licence-clean data + distillation fine-tune on real coarse labels (staged, not served: see below) | 0.689 | 0.517 |
 
 Reference: MERT-95M, a published music foundation model ~80× larger, trained on the same
 synthetic data (3 seeds): coarse 0.670, subtypes 0.485.
@@ -51,6 +52,16 @@ future commercial release) scores 0.674 / 0.539.
 
 On my own hand-labelled golden set (25 full songs, labels frozen before scoring), the served
 model scores 0.693 on fine-grained nodes, where random guessing scores 0.478.
+
+Row 5 is the model a commercial release would ship: trained only on owned MIDI and commercially
+licensed samples, then fine-tuned on real coarse labels with distillation so it keeps its
+subtypes. It detects 20 coarse classes instead of 9 (0.725 vs 0.303 AP on the 11 the synthetic
+model never saw) at a cost of 0.05 on subtypes against row 4, so row 4 stays served for now.
+
+What a user actually sees is narrower than mAP: given a guitar is present, the served model picks
+clean vs distorted correctly 83% of the time on MoisesDB (guessing the commoner one: 55%). For
+keys (piano / pad / lead) it is 74% against a 67% guess. Subtype names are shown as hints with a
+"?" when unsure, and that is the honest level of the feature today.
 
 ## What the research found so far
 
@@ -69,6 +80,9 @@ model scores 0.693 on fine-grained nodes, where random guessing scores 0.478.
   like retention on the synthetic validation set and bought almost nothing on real music;
   only a real held-out set tells the two apart. Width (4x the parameters) earned nothing on
   any real-music metric.
+- **The closing run confirmed it on licence-clean data (3 seeds)** and produced the staged
+  model in row 5. Research on this line stopped here by decision: the remaining gap is
+  real recordings labelled at the subtype level, not architecture or parameters.
 - **Volume doesn't help; diversity does.** 10x more synthetic data left real-music scores
   flat (0.784 -> 0.785) while synthetic validation kept rising. Adding real one-note
   recordings (NSynth, Iowa) nearly doubled AP on unseen nylon/steel guitar.
