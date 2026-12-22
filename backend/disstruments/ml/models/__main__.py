@@ -347,7 +347,7 @@ def cmd_scratch(a) -> int:
         vm.update({f"openmic_val_{k}": subset_map(Yv, sv, Mv, sets[k]) for k in ("trained9", "all20", "untrained11")})
         try:
             from .anchor import synthetic_split
-            Xs, ys, ms = synthetic_split(a.cache, a.train_root, tax, "val")
+            Xs, ys, ms = synthetic_split(a.cache, a.train_root, tax, "val", a.mel_prefix)
             ss = tax.max_propagate(S.predict(model, Xs.materialize(), _device()))
             vm["synthetic_val_leaf"] = subset_map(ys, ss, ms, sets["leaf"])
         except FileNotFoundError as e:

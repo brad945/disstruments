@@ -886,3 +886,45 @@ replaces PANNs for presence *and* names subtypes a concrete candidate rather tha
 The order of work is: licence-clean c1 with gain augmentation -> distillation fine-tune on
 OpenMIC -> calibration refit on real held-out clips -> eval-harness run -> serve. MERT,
 Lakh renders and MedleyDB stay out of that pipeline.
+
+### Closing run: the licence-clean serving candidate (pre-registered 2026-12-22, written before the run)
+
+Bradley's decision (2026-12-22): one closing run, then research stops and the project turns to
+the product. The run does two jobs at once: it confirms the single-seed distillation result
+with three seeds, and it produces the model that could actually be served, on licence-clean data
+only. Launcher `~/datasets/disstruments-synth/run_anchor_close.sh` (Terminal window), outputs
+`preds/anchor/close/`, log `logs/anchor_close.log`.
+
+**Arms (1x, 1,216,760 params).**
+- `CL1` = licence-clean synthetic-only model, the `v7sg` serving recipe on the procedural
+  renders: `synthetic_vproc`, `--commercial-only`, gain +/-12 dB, 40 epochs, seeds 0-2. Seed 0
+  is the existing `preds/m6clean` model (m5 debrief F6, MoisesDB leaf 0.471); seeds 1-2 are new.
+- `CL2` = `CL1` fine-tuned on OpenMIC train with the anchor plan's winning recipe: OneCycle 6e-4,
+  20 epochs, gated distillation lambda 0.3 from the same-seed `CL1`, BN running stats frozen, no
+  LP-FT (it added nothing to distillation's retention in Phase 4). Three deviations from the
+  Phase-2 F2b arm, all stated here: gain augmentation stays on in the fine-tune (it is part of
+  the serving recipe); the teacher and init are the clean model; the synthetic-val leaf signal
+  reads the `synthetic_vproc` cache (new `prefix` argument on `anchor.synthetic_split`, default
+  unchanged).
+- `v7sg` = the served model (research-only Lakh renders), as the reference row only.
+
+**One-time test read.** OpenMIC test, pooled MoisesDB, golden-1 (pooled windows), archived as
+`cls_om_/cls_mo_/cls_go_<arm>_s<seed>`; triangle tables with the 1,000-resample paired artist
+bootstrap; pairs `CL2:CL1`, `CL2:v7sg`, `CL1:v7sg`.
+
+**Acceptance rule (script-applied, `gates.txt`).** All three on `CL2 - CL1`, per seed:
+- R1 retention: MoisesDB leaf, no seed's 95% CI lies entirely below 0;
+- R2 coarse gain: OpenMIC trained-9 counts positive (every seed's CI above 0);
+- R3 no real coarse cost: MoisesDB trained-9, no seed's CI lies entirely below 0.
+Pass: the seed with the median MoisesDB leaf AP is exported to **staging**
+(`preds/anchor/close/leaf_export`, calibration fit on the commercially licensed OpenMIC train
+clips as in M5); the served model at `~/.disstruments/models/leaf` is not touched; the swap is
+Bradley's decision with the `CL2 - v7sg` rows (MoisesDB leaf, OpenMIC trained-9, golden) and the
+M5-style `adopt old` check against `v7sg` reported alongside, report-only. Fail: nothing is
+exported; the result is reported as a failed confirmation of the Phase-4 single-seed finding.
+Expected: `CL2` ties `CL1` on MoisesDB leaf (~0.47) and gains ~+0.10-0.13 OpenMIC trained-9;
+`CL2 - v7sg` on MoisesDB leaf around -0.02 (the measured licence cost), which is the trade
+Bradley would be deciding on.
+
+Compute: 2 pretrains (~1.2 h each) + 3 fine-tunes (~35 min) + scoring and tables (~1.5 h) +
+golden (~0.5 h), about 6 h, one job at a time.

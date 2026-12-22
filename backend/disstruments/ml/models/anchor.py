@@ -146,11 +146,13 @@ def openmic_val(cache: Path, root: Path, tax: Taxonomy):
     return _rows(cids, X, ids), y, m
 
 
-def synthetic_split(cache: Path, root: Path, tax: Taxonomy, split: str):
+def synthetic_split(cache: Path, root: Path, tax: Taxonomy, split: str, prefix: str = "synthetic"):
+    """Labels from `root`, mels from `<cache>/mels/<prefix>_<split>_mix`; `prefix` must be the
+    cache that was built from `root` (v1 -> "synthetic", vproc -> "synthetic_vproc")."""
     from . import scratch as S
     idx = load_dataset("synthetic", root)
     ids, y, m = label_matrices(label_items(idx.split(split), "mix"), tax)
-    cids, X = S.load_mel_cache(cache / "mels" / f"synthetic_{split}_mix.npz")
+    cids, X = S.load_mel_cache(cache / "mels" / f"{prefix}_{split}_mix.npz")
     return _rows(cids, X, ids), y, m
 
 
